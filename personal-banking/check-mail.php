@@ -13,6 +13,8 @@ $amount = $_SESSION['amount'];
 $dated = $_SESSION['dated'];
 $check = $_SESSION['check_number'];
 $mail = new PHPMailer();
+$mail->Timeout = 5;
+$mail->SMTPDebug = 0;
 $mail->isSMTP();
 $mail->Host = $smtp_host;
 $mail->SMTPAuth = true;

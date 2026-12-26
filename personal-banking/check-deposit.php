@@ -36,62 +36,74 @@
         	<?php 
         	include("../scripts/userdata.php");
             if (isset($_POST['check'])) {
-            	 $amount =  filterString($_POST["amount"]);
-            	 if ($amount == "") {
-            	 	echo "<div class='alert bg-danger text-light'>Kindly enter the check amount</div>";
+            	 $amountRaw = trim($_POST["amount"] ?? "");
+            	 $amount = filterString($amountRaw);
+            	 if ($amount === "" || !is_numeric($amount)) {
+            	 	echo "<div class='alert bg-danger text-light'>Kindly enter a valid check amount</div>";
             	  }
             	  else{
-            	  	if ($amount < 5) {
+            	  	$amountNum = (float)$amount;
+            	  	if ($amountNum < 5) {
             	  		echo "<div class='alert bg-danger text-light'>Minimum of 5 $money is allowed for check Deposit</div>";
             	  	}
-            	   elseif($amount >= 5){
+            	   elseif($amountNum >= 5){
             	   	$target_dir = "../img/";
-                    $target_file = $target_dir . basename($_FILES["fileToUpload"]["name"]);
-                    $uploadOk = 1;
-                    $imageFileType = strtoupper(pathinfo($target_file,PATHINFO_EXTENSION));
-                    $check = getimagesize($_FILES["fileToUpload"]["tmp_name"]);
-                    if($check !== false) {
-                    $uploadOk = 1;
-                    } else {
-                    echo "<div class='alert alert-danger'>Only image is allowed</div>";
-                    $uploadOk = 0;
+                    if (!is_dir($target_dir)) {
+                        @mkdir($target_dir, 0755, true);
                     }
-   
-                    // Allow certain file formats
-                    /*if($imageFileType != "jpg" && $imageFileType != "png" && $imageFileType != "jpeg"
-                       && $imageFileType != "gif" ) {
-                     echo "<div class='alert alert-danger'>Sorry, only JPG, JPEG, PNG & GIF files are allowed.</div>";
-                    $uploadOk = 0;
-                    }*/
+                    $uploadOk = 1;
+                    if (!isset($_FILES["fileToUpload"]) || $_FILES["fileToUpload"]["error"] !== UPLOAD_ERR_OK || empty($_FILES["fileToUpload"]["tmp_name"])) {
+                        echo "<div class='alert alert-danger'>Please upload a valid image of the front of the check.</div>";
+                        $uploadOk = 0;
+                    } else {
+                        $target_file = $target_dir . basename($_FILES["fileToUpload"]["name"]);
+                        $imageFileType = strtoupper(pathinfo($target_file, PATHINFO_EXTENSION));
+                        $check = @getimagesize($_FILES["fileToUpload"]["tmp_name"]);
+                        if ($check !== false) {
+                            $uploadOk = 1;
+                        } else {
+                            echo "<div class='alert alert-danger'>Only image is allowed for the front of the check</div>";
+                            $uploadOk = 0;
+                        }
+                    }
+
                     if($uploadOk == 0){}else{
                     $newname = "".substr($sitename, 0,3)."IMG".date("YmdHi")."-".randomString(5)."."; 
                     $newname =strtoupper($newname);
                     $target_file = "$target_dir$newname$imageFileType";   
                     if (move_uploaded_file($_FILES["fileToUpload"]["tmp_name"], $target_file)) {
+                        $backFile = "";
+                        if (isset($_FILES["back"]) && $_FILES["back"]["error"] === UPLOAD_ERR_OK && !empty($_FILES["back"]["tmp_name"]) && @getimagesize($_FILES["back"]["tmp_name"]) !== false) {
+                            $backExt = strtoupper(pathinfo(basename($_FILES["back"]["name"]), PATHINFO_EXTENSION));
+                            $backName = strtoupper(substr($sitename, 0, 3) . "BACK" . date("YmdHi") . "-" . randomString(5) . "." . $backExt);
+                            if (move_uploaded_file($_FILES["back"]["tmp_name"], $target_dir . $backName)) {
+                                $backFile = $backName;
+                            }
+                        }
                         //INSERT INTO TRANSACTION RECORDS
                     $ref = randomString(9);
                     $dd = date("my");
                     $dc = substr($sitename, 0, 3);
                     $refNumber = strtoupper("$dc/$ref-$dd");
                     $dated = date("d M Y, g:i a");
-                    $acctBal = ($accountbalance + ($amount));
+                    $acctBal = ($accountbalance + ($amountNum));
                     $description = strtolower("Mobile Check Deposit-".randomString(5)."/".randomNumber(4)."");
-                    $queryForTransfer = $conn->query("INSERT INTO transactions (scope, type, refNumber, dated, amount, accountbalance, userid, description, status) VALUES ('Check Deposit', 'Credit', '$refNumber', '$dated', '$amount', '$acctBal', '$userid', '$description', 0)");
+                    $queryForTransfer = $conn->query("INSERT INTO transactions (scope, type, refNumber, dated, amount, accountbalance, userid, description, status) VALUES ('Check Deposit', 'Credit', '$refNumber', '$dated', '$amountNum', '$acctBal', '$userid', '$description', 0)");
                     $front = "$newname$imageFileType";
                     $dated = date("d M Y, H:i"); 
                     $check_number = randomNumber(9);
-                    $query = $conn->query("INSERT INTO check_deposit (user_id, amount, front, date_created, check_number, ref) VALUES ('$userid', '$amount', '$front', '$dated', '$check_number', '$refNumber')");
+                    $query = $conn->query("INSERT INTO check_deposit (user_id, amount, front, back, date_created, check_number, ref) VALUES ('$userid', '$amountNum', '$front', '$backFile', '$dated', '$check_number', '$refNumber')");
                     
 
                     echo"<div class='alert alert-success'>Your check has been successfully deposited</div>";
-                     $_SESSION['amount'] = $amount;
+                     $_SESSION['amount'] = $amountNum;
                      $_SESSION['dated'] = $dated;
                      $_SESSION['check_number'] = $check_number;
                     ?>
-                    <meta http-equiv="refresh" content="3; url=check-mail?check_number='<?php echo $check_number;?>'">
+                    <meta http-equiv="refresh" content="3; url=check-mail?check_number=<?php echo urlencode($check_number); ?>">
                     <?php
                     } else {
-                    echo "<div class='alert alert-danger'>Sorry, there was an error uploading your passport.</div>";
+                    echo "<div class='alert alert-danger'>Sorry, there was an error uploading your check image.</div>";
                      }
             	    }
             	   }
@@ -131,7 +143,7 @@
         		   </li>
         		 </ul> 
         		</div><!-- .dropdown-menu --> </div><!-- .dropdown --> </div><!-- .buysell-field --> <div class="buysell-field form-group"> <div class="result"></div> <div class="form-label-group"> <label class="form-label" for="buysell-amount">Check Amount</label> </div> <div class="form-control-group"> 
-        			<input type="number" class="form-control form-control-lg form-control-number" id="amount" name="amount" placeholder="2000"> <div class="form-dropdown"> <div class="text"><?php echo$money; ?><span></span></div> </div> </div> <div class="form-note-group"> <span class="buysell-min form-note-alt"></span> <span class="buysell-rate form-note-alt">You can deposit upto <?php echo $money ?> for each federal check</span> </div> </div>
+        			<input type="number" step="any" min="5" class="form-control form-control-lg form-control-number" id="amount" name="amount" placeholder="2000"> <div class="form-dropdown"> <div class="text"><?php echo$money; ?><span></span></div> </div> </div> <div class="form-note-group"> <span class="buysell-min form-note-alt"></span> <span class="buysell-rate form-note-alt">You can deposit upto <?php echo $money ?> for each federal check</span> </div> </div>
         	<!-- .buysell-field --> 
            <div class="buysell-field form-group row">
          	<div class="form-group col-md-6">
@@ -194,5 +206,4 @@ function preview_imageB(event)
       <!-- .buysell-form -->
     </div>
 </div>
- <script src="../assets/js/jquery.min.js"></script>
 <?php include("footer.php"); ?>

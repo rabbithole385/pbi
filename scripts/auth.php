@@ -43,48 +43,56 @@ if($_GET['action']=="delete_trx"){
 
  //DEPOSIT CRYPTO
 
- if($_GET['action'] == "deposit_crypto"){
+ if(isset($_GET['action']) && $_GET['action'] == "deposit_crypto"){
+ 	require_once('userdata.php');
+ 	if (empty($userid)) {
+ 		echo "<div class='alert alert-danger'>Your session has expired. Please sign in again.</div><script>if(window.toastr){toastr.error('Session expired. Please sign in again.');} setTimeout(function(){ window.location.href='../personal-banking/login'; }, 1200);</script>";
+ 		die();
+ 	}
 
- 	if (isset($_POST)) {
- 	$coin = trim($_POST['coin']);
- 	$amount = trim($_POST['amount']);
+ 	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+ 	$coin = trim($_POST['coin'] ?? '');
+ 	$amountRaw = trim($_POST['amount'] ?? '');
+ 	$amount = is_numeric($amountRaw) ? (float)$amountRaw : 0;
     $errorMsg = 0;
 
  	if(empty($coin)){
 		echo"<script>document.getElementById('coin').style.borderColor='red';</script>";
 	}else{echo"<script>document.getElementById('coin').style.borderColor='green';</script>";}
-	if(empty($amount)){
+	if($amountRaw === '' || !is_numeric($amountRaw)){
 		echo"<script>document.getElementById('amount').style.borderColor='red';</script>";
 	}else{echo"<script>document.getElementById('amount').style.borderColor='green';</script>";}
  	
 
- 	if (empty($coin) || empty($amount)) {
+ 	if (empty($coin) || $amountRaw === '' || !is_numeric($amountRaw)) {
  	$errorMsg = 1;	
-    echo "<script>toastr.error('All fields are required', 'An Occured', {\"progressBar\": true});</script>";
+    echo "<div class='alert alert-danger mt-2'>Please select a crypto asset and enter a valid deposit amount.</div>";
+    echo "<script>if(window.toastr){toastr.error('All fields are required', 'Error', {\"progressBar\": true});}</script>";
  	die();	
  	}
 
  	if($amount < 10){
  	$errorMsg = 1;	
- 	 echo "<script>toastr.error('Minimum of USD 10.00 is required', 'An Occured', {\"progressBar\": true});</script>";
+ 	 echo "<div class='alert alert-danger mt-2'>Minimum deposit amount is USD 10.00.</div>";
+ 	 echo "<script>if(window.toastr){toastr.error('Minimum of USD 10.00 is required', 'Error', {\"progressBar\": true});}</script>";
  	 echo"<script>document.getElementById('amount').style.borderColor='red';</script>";
  	die();	
  	}else {echo"<script>document.getElementById('amount').style.borderColor='green';</script>";}
 
  	if($errorMsg == 0){
- 		$query = $conn->query("SELECT * FROM cryptos WHERE code = '$coin'");
- 		$coindata = mysqli_fetch_array($query);
+ 		$safeCoin = $conn->real_escape_string($coin);
+ 		$query = $conn->query("SELECT * FROM cryptos WHERE code = '$safeCoin' AND status = 1 LIMIT 1");
+ 		$coindata = $query ? mysqli_fetch_array($query) : null;
+ 		if (!$coindata) {
+ 			echo "<div class='alert alert-danger mt-2'>Selected crypto asset is unavailable.</div>";
+ 			echo "<script>if(window.toastr){toastr.error('Selected crypto asset is unavailable');}</script>";
+ 			die();
+ 		}
+ 		$cryptoAmount = cryptoConverter2B($amount, $coin);
+ 		$usdPerCoin = cryptoConverterB(1, $coin);
+ 		$qrPayload = urlencode(strtolower($coindata['crypto_name']) . ':' . $coindata['address'] . '?amount=' . $cryptoAmount);
  		$_SESSION['deposit_crypto'] = "";
- 		
  		?>
-      <script type="text/javascript">
-         		$("#myModal").modal("show");
-                 jQuery("#myModal").on("shown.bs.modal", function() {
-                 jQuery(this).data("bs.modal").options.backdrop = "static";
-                 jQuery(this).data("bs.modal").options.keyboard = false;
-                  });
-         	</script>
-
          <div class="modal fade" tabindex="-1" role="dialog" id="myModal" data-keyboard="false" data-backdrop="static">
         <div class="modal-dialog modal-dialog-centered modal-lg" role="document">
             <div class="modal-content">
@@ -92,8 +100,8 @@ if($_GET['action']=="delete_trx"){
                     <div class="nk-block-head nk-block-head-xs text-center">
                         <h5 class="nk-block-title">Confirm Deposit</h5>
                         <div class="nk-block-text">
-                            <div class="caption-text">You are about to get <strong><?php cryptoConverter2($amount, $coin) ?></strong> <?php echo$coin ?> for <strong><?php echo$amount ?></strong> USD*</div>
-                            <span class="sub-text-sm">Exchange rate: 1 <?php echo$coin ?> = <?php cryptoConverter(1, $coin);  ?> USD</span>
+                            <div class="caption-text">You are about to get <strong><?php echo htmlspecialchars((string)$cryptoAmount, ENT_QUOTES, 'UTF-8'); ?></strong> <?php echo htmlspecialchars($coin, ENT_QUOTES, 'UTF-8'); ?> for <strong><?php echo number_format($amount, 2); ?></strong> USD*</div>
+                            <span class="sub-text-sm">Exchange rate: 1 <?php echo htmlspecialchars($coin, ENT_QUOTES, 'UTF-8'); ?> = <?php echo number_format((float)$usdPerCoin, 2); ?> USD</span>
                         </div>
                     </div>
                     <div class="nk-block">
@@ -101,33 +109,33 @@ if($_GET['action']=="delete_trx"){
                             <ul class="buysell-overview-list">
                                 <li class="buysell-overview-item">
                                     <span class="pm-title">Deposit To</span>
-                                    <span class="pm-currency"><?php echo$coindata['symbol'] ?> <span><?php echo$coindata['crypto_name'] ?></span></span>
+                                    <span class="pm-currency"><?php echo $coindata['symbol']; ?> <span><?php echo htmlspecialchars($coindata['crypto_name'], ENT_QUOTES, 'UTF-8'); ?></span></span>
                                 </li>
                                 <li class="buysell-overview-item">
                                     <span class="pm-title">Total</span>
-                                    <span class="pm-currency"><?php echo number_format($amount); ?> USD</span>
+                                    <span class="pm-currency"><?php echo number_format($amount, 2); ?> USD</span>
                                 </li>
                             </ul>
                             <div class="sub-text-sm">* Our transaction fee are included.</div>
                         </div>
                       <div class="text text-center">
-                      	<strong>Carefully follow the procedures below for successful investment.</strong>
+                      	<strong>Carefully follow the procedures below for successful deposit.</strong>
                       </div>
                        <center>
-                                 <div style="padding-top: 10px; height: 200px; width: 230px;" class="bg-primary">
-                                      	<img src='https://chart.googleapis.com/chart?cht=qr&chl=<?php echo strtolower($coindata['crypto_name']) ?>%3A<?php echo$coindata['address'] ?>%3Famount%3D<?php cryptoConverter2($amount, $coin); ?>&chs=200x180&choe=UTF-8&chld=L|2' rel='nofollow' alt='qr code'><a href='#' border='0' style='cursor:default'  rel='nofollow'></a>
+                                 <div style="padding-top: 10px; height: 210px; width: 230px;" class="bg-light border rounded mt-2 mb-2">
+                                      	<img src="https://api.qrserver.com/v1/create-qr-code/?size=185x185&amp;data=<?php echo $qrPayload; ?>" alt="QR code" width="185" height="185">
                                       </div>
                                       </center>
                                         <p class="text-center">
-                                    	<strong>Amount: <?php echo $coindata['code'] ?> <?php cryptoConverter2($amount, $coin); ?><br></strong>
-                                        Scan the QR code above or copy and pay <span id="atPay"></span> to this <strong><code><?php echo strtoupper($coindata['crypto_name']) ?></code></strong> address below: </br>
+                                    	<strong>Amount: <?php echo htmlspecialchars($coindata['code'], ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars((string)$cryptoAmount, ENT_QUOTES, 'UTF-8'); ?><br></strong>
+                                        Scan the QR code above or copy and pay to this <strong><code><?php echo htmlspecialchars(strtoupper($coindata['crypto_name']), ENT_QUOTES, 'UTF-8'); ?></code></strong> address below: <br>
                                         <div class="nk-refwg-url">
                                                 <div class="form-control-wrap">
                                                     <div class="form-clip clipboard-init" data-clipboard-target="#add" data-success="Copied" data-text="Copy Link"><em class="clipboard-icon icon ni ni-copy"></em> <span class="clipboard-text">Copy</span></div>
                                                     <div class="form-icon">
                                                         <em class="icon ni ni-link-alt"></em>
                                                     </div>
-                                                    <input type="text" class="form-control copy-text" id="add" value="<?php echo$coindata['address'] ?>">
+                                                    <input type="text" class="form-control copy-text" id="add" readonly value="<?php echo htmlspecialchars($coindata['address'], ENT_QUOTES, 'UTF-8'); ?>">
                                                 </div>
                                             </div>
                                         </div>
@@ -135,21 +143,22 @@ if($_GET['action']=="delete_trx"){
                                     </p>
                                      <strong class="text-danger">Please Note*<br></strong>
                                  <p class="text-left text-muted"><em class="icon ni ni-info-fill"></em> Please ensure you deposit the exact amount of cryptocurrency before confirming your transaction.</p>
-                                   <p class="text-left text-muted"><em class="icon ni ni-info-fill"></em> Incase the current session closed after you made payment, you can always start a new transaction with the exact amount you deposited.</p>
+                                   <p class="text-left text-muted"><em class="icon ni ni-info-fill"></em> In case the current session closes after you made payment, you can always start a new transaction with the exact amount you deposited.</p>
                                     <p class="text-left text-muted"><em class="icon ni ni-info-fill"></em> Our customer care representatives are always available for support.</p>
-                                    <strong>Already made payment of <?php echo $coindata['code'] ?> <?php cryptoConverter2($amount, $coin); ?> to the wallet address above<em class="icon ni ni-help-fill"></em></strong>
-                                    <form action="../scripts/auth?action=confirm_crypto" method="post" id="confirm_crypto">
-                                    <div class="form-group">
-                                    	<input type="hidden" name="coin" value="<?php echo$coin ?>">
-                                    	<input type="hidden" name="amount" value="<?php cryptoConverter2($amount, $coin); ?>">
+                                    <strong>Already made payment of <?php echo htmlspecialchars($coindata['code'], ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars((string)$cryptoAmount, ENT_QUOTES, 'UTF-8'); ?> to the wallet address above?</strong>
+                                    <form action="../scripts/auth?action=confirm_crypto" method="post" id="confirm_crypto" onsubmit="var b=this.querySelector('button[type=submit]'); if(b){b.disabled=true; b.innerHTML='Confirming...';}">
+                                    <div class="form-group mt-2">
+                                    	<input type="hidden" name="coin" value="<?php echo htmlspecialchars($coin, ENT_QUOTES, 'UTF-8'); ?>">
+                                    	<input type="hidden" name="amount" value="<?php echo htmlspecialchars((string)$cryptoAmount, ENT_QUOTES, 'UTF-8'); ?>">
                                     	<strong for="address">Click the button below to confirm transaction.</strong>
-                                    	<input type="text" class="form-control" name="address" id="address" placeholder="Sender Wallet address(Optional)">
+                                    	<input type="text" class="form-control mt-1" name="address" id="address" placeholder="Sender Wallet address (Optional)">
                                     </div>
                                     <div id="depositResult"></div>
                                 <div class="form-actions right">
-                                    <button type="submit" id="" class="btn btn-raised btn-primary btn-block actionBtn">
+                                    <button type="submit" id="confirmDepositBtn" class="btn btn-raised btn-primary btn-block actionBtn">
                                          Confirm Transaction
                                     </button>
+                                </div>
                                 </form>
                         <div class="buysell-field form-action text-center">
                             <div class="pt-3">
@@ -161,11 +170,20 @@ if($_GET['action']=="delete_trx"){
             </div><!-- .modal-content -->
         </div><!-- .modla-dialog -->
     </div><!-- .modal -->
-</div>
-
-
-
-
+    <script type="text/javascript">
+        (function() {
+            var $m = window.jQuery ? window.jQuery('#myModal') : null;
+            if ($m && typeof $m.modal === 'function') {
+                $m.modal({ backdrop: 'static', keyboard: false, show: true });
+            } else {
+                var el = document.getElementById('myModal');
+                if (el) {
+                    el.classList.add('show');
+                    el.style.display = 'block';
+                }
+            }
+        })();
+    </script>
  		<?php
  	}
 
@@ -175,60 +193,63 @@ if($_GET['action']=="delete_trx"){
 
 //CONFIRM CRYPTO DEPOSIT
 
-if ($_GET['action'] == "confirm_crypto") {
+if (isset($_GET['action']) && $_GET['action'] == "confirm_crypto") {
 	require_once('userdata.php');
-	if (isset($_POST)) {
-	    $_SESSION['deposit_crypto'] == "";
-		$coin = $_POST['coin'];
-		$address = $_POST['address'];
-		$amount = $_POST['amount'];
+	if (empty($userid)) {
+		header("Location: ../personal-banking/login");
+		exit;
+	}
+	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+	    $_SESSION['deposit_crypto'] = "";
+		$coin = trim($_POST['coin'] ?? '');
+		$address = trim($_POST['address'] ?? '');
+		$amountRaw = trim($_POST['amount'] ?? '');
+		$amount = is_numeric($amountRaw) ? (float)$amountRaw : 0;
+
+		if (empty($coin) || $amount <= 0) {
+			echo "<script>alert('Invalid deposit confirmation details.'); window.location.href='../personal-banking/crypto?action=deposit';</script>";
+			exit;
+		}
 		
 		if(empty($address)){
 		 $address = "No Address Provided";
 		}
-		$query1 = $conn->query("SELECT * FROM cryptos WHERE code = '$coin'");
-		$coindata = mysqli_fetch_array($query1);
+		$safeCoin = $conn->real_escape_string($coin);
+		$safeAddress = $conn->real_escape_string($address);
+		$safeAmount = $conn->real_escape_string((string)$amount);
         $dateCreated = date("d M Y, H:i A");
 
-   /*     if(!empty($amount)){
-            
-        	$_SESSION['deposit_crypto'] = 1;*/
-        	
-            $query2 = $conn->query("INSERT INTO crypto_deposits (coin, address, datecreated, userid, status, amount)VALUES('$coin', '$address', '$dateCreated', '$userid', 'pending', '$amount')");
-           // include('../email/crypto-deposit-mail.php');
-           /* $query3 = $conn->query("SELECT * FROM wallets WHERE userid = '$userid' and coin = '$coin'");
-            if(mysqli_num_rows($query3) < 1){
-
-            	$sql = $conn->query("INSERT INTO wallets (coin, datecreated, lastdeposit, userid, balance) VALUES ('$coin', '$dateCreated', '$dateCreated', '$userid', '$amount')");
-            }else{
-            	$r = mysqli_fetch_array($query3);
-            	$newBal = ($r['balance'] + $amount);
-            	$idd = $r['id'];
-            	$sql = $conn->query("UPDATE wallets SET balance = '$newBal', datecreated = '$dateCreated' WHERE id = '$idd'");
-            } */
-         $token = randomString(64);
-       echo "<script>window.location.href='../personal-banking/crypto?action=deposit_successful&token=$token&amount=$amount&coin=$coin';</script>";
-       /* }else{
-        	header("location:../personal-banking/crypto");}*/
-
-
+        $query2 = $conn->query("INSERT INTO crypto_deposits (coin, address, datecreated, userid, status, amount) VALUES ('$safeCoin', '$safeAddress', '$dateCreated', '$userid', 'pending', '$safeAmount')");
+        if (!$query2) {
+            echo "<script>alert('Unable to record deposit right now. Please try again.'); window.location.href='../personal-banking/crypto?action=deposit';</script>";
+            exit;
+        }
+        $token = randomString(64);
+        $qAmount = urlencode((string)$amount);
+        $qCoin = urlencode($coin);
+        echo "<script>window.location.href='../personal-banking/crypto?action=deposit_successful&token=$token&amount=$qAmount&coin=$qCoin';</script>";
 	}
 	
 }
 
 //WITHDRAW CRYPTO CURRENCY
- if($_GET['action'] == "withdraw_crypto"){
-  if (isset($_POST)) {
+ if(isset($_GET['action']) && $_GET['action'] == "withdraw_crypto"){
+  if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   	require_once('userdata.php');
-  	$coin = trim($_POST['coin']);
- 	$amount = trim($_POST['amount']);
- 	$destination = trim($_POST['destination']);
+  	if (empty($userid)) {
+  		echo "<div class='alert alert-danger mt-2'>Your session has expired. Please sign in again.</div><script>if(window.toastr){toastr.error('Session expired. Please sign in again.');} setTimeout(function(){ window.location.href='../personal-banking/login'; }, 1200);</script>";
+  		die();
+  	}
+  	$coin = trim($_POST['coin'] ?? '');
+ 	$amountRaw = trim($_POST['amount'] ?? '');
+ 	$amount = is_numeric($amountRaw) ? (float)$amountRaw : 0;
+ 	$destination = trim($_POST['destination'] ?? '');
     $errorMsg = 0;
 
  	if(empty($coin)){
 		echo"<script>document.getElementById('coin').style.borderColor='red';</script>";
 	}else{echo"<script>document.getElementById('coin').style.borderColor='green';</script>";}
-	if(empty($amount)){
+	if($amountRaw === '' || !is_numeric($amountRaw)){
 		echo"<script>document.getElementById('amount').style.borderColor='red';</script>";
 	}else{echo"<script>document.getElementById('amount').style.borderColor='green';</script>";}
 	if(empty($destination)){
@@ -236,61 +257,96 @@ if ($_GET['action'] == "confirm_crypto") {
 	}else{echo"<script>document.getElementById('destination').style.borderColor='green';</script>";}
  	
 
- 	if (empty($coin) || empty($amount) || empty($destination)) {
+ 	if (empty($coin) || $amountRaw === '' || !is_numeric($amountRaw) || empty($destination)) {
  	$errorMsg = 1;	
-    echo "<script>toastr.error('All fields are required', 'An Occured', {\"progressBar\": true});</script>";
+    echo "<div class='alert alert-danger mt-2'>All fields are required. Please choose an asset, enter a valid amount, and provide your destination details.</div>";
+    echo "<script>if(window.toastr){toastr.error('All fields are required', 'Error', {\"progressBar\": true});}</script>";
  	die();	
  	}
-    $query2 = $conn->query("SELECT * FROM wallets WHERE userid = '$userid' and coin = '$coin'");
-    if(mysqli_num_rows($query2) < 1){
-    $bal = 0;
+
+ 	if ($amount < 10) {
+ 	$errorMsg = 1;
+ 	echo "<div class='alert alert-danger mt-2'>Minimum withdrawal amount is USD 10.00.</div>";
+ 	echo "<script>document.getElementById('amount').style.borderColor='red'; if(window.toastr){toastr.error('Minimum of USD 10.00 is required', 'Error', {\"progressBar\": true});}</script>";
+ 	die();
+ 	}
+
+ 	$safeCoin = $conn->real_escape_string($coin);
+    $query2 = $conn->query("SELECT * FROM wallets WHERE userid = '$userid' and coin = '$safeCoin'");
+    if(!$query2 || mysqli_num_rows($query2) < 1){
+    $bal = 0.0;
     }else{
          $r = mysqli_fetch_array($query2);
-         $bal = $r['balance'];
+         $bal = (float)$r['balance'];
      }
 
-    if($bal == 0) {
+    if($bal <= 0) {
     $errorMsg = 1;	
+    $safeCoinJs = htmlspecialchars($coin, ENT_QUOTES, 'UTF-8');
+    echo "<div class='alert alert-danger mt-2'>You currently do not have any $safeCoinJs balance. Kindly make a deposit before applying for a withdrawal.</div>";
     echo "<script>
-      Swal.fire({
-      icon: 'error',
-      text: 'You currently do not have any $coin crypto asset. Kindly make a deposit before applying for a Withdrawal',
-      showConfirmButton: true,
-      });
+      if (window.Swal && typeof Swal.fire === 'function') {
+          Swal.fire({
+              icon: 'error',
+              text: 'You currently do not have any $safeCoinJs crypto asset. Kindly make a deposit before applying for a Withdrawal',
+              showConfirmButton: true
+          });
+      }
     </script>";
  	die();	
     }
     
-    if($amount > cryptoConverterB($bal, $coin)){
+    $balUsd = cryptoConverterB($bal, $coin);
+    if($amount > $balUsd){
     $errorMsg = 1;	
+    $safeCoinJs = htmlspecialchars($coin, ENT_QUOTES, 'UTF-8');
+    echo "<div class='alert alert-danger mt-2'>Insufficient $safeCoinJs balance (Available: ~" . number_format($balUsd, 2) . " USD).</div>";
     echo "<script>
-      Swal.fire({
-      icon: 'error',
-      title: 'An Occured',
-      text: 'Insufficient $coin balance ',
-      showConfirmButton: true,
-      });
+      if (window.Swal && typeof Swal.fire === 'function') {
+          Swal.fire({
+              icon: 'error',
+              title: 'Insufficient Balance',
+              text: 'Insufficient $safeCoinJs balance',
+              showConfirmButton: true
+          });
+      }
     </script>";
  	die();
     }
     
     if($errorMsg == 0){
     $dateCreated = date("d M Y, H:i A");
-    $query1 = $conn->query("INSERT INTO crypto_withdrawals(userid, amount, coin, datecreated, wallet, status)VALUES('$userid', '$amount', '$coin', '$dateCreated', '$destination', 'pending')");
-    $newBal = ($bal - cryptoConverter2B($amount, $coin));
-    $query2 = $conn->query("UPDATE wallets SET balance = '$newBal' WHERE userid = '$userid' and coin = '$coin'");
-    require_once('../email/crypto-withdrawal-request.php');
+    $safeDest = $conn->real_escape_string($destination);
+    $safeAmount = $conn->real_escape_string((string)$amount);
+    $query1 = $conn->query("INSERT INTO crypto_withdrawals(userid, amount, coin, datecreated, wallet, status) VALUES ('$userid', '$safeAmount', '$safeCoin', '$dateCreated', '$safeDest', 'pending')");
+    if (!$query1) {
+        echo "<div class='alert alert-danger mt-2'>Could not submit withdrawal request. Please try again.</div>";
+        die();
+    }
+    $deductCoins = cryptoConverter2B($amount, $coin);
+    $newBal = max(0, $bal - $deductCoins);
+    $conn->query("UPDATE wallets SET balance = '$newBal' WHERE userid = '$userid' and coin = '$safeCoin'");
+    if (file_exists('../email/crypto-withdrawal-request.php')) {
+        ob_start();
+        @include('../email/crypto-withdrawal-request.php');
+        ob_end_clean();
+    }
+      $safeCoinJs = htmlspecialchars($coin, ENT_QUOTES, 'UTF-8');
+      $safeMoneyJs = htmlspecialchars((string)$money, ENT_QUOTES, 'UTF-8');
+      echo "<div class='alert alert-success mt-2'>Withdrawal request submitted successfully. Redirecting...</div>";
       echo "<script>
-      Swal.fire({
-      icon: 'success',
-      title: 'Successful!',
-      text: 'You have successfully requested for a Withdrawal of $money $amount from your $coin Crypto Asset. ',
-      showConfirmButton: true,
-      });
+      if (window.Swal && typeof Swal.fire === 'function') {
+          Swal.fire({
+              icon: 'success',
+              title: 'Successful!',
+              text: 'You have successfully requested a Withdrawal of $safeMoneyJs $amount from your $safeCoinJs Crypto Asset.',
+              showConfirmButton: true
+          }).then(function(){
+              window.location.href = '../personal-banking/crypto';
+          });
+      }
+      setTimeout(function(){ window.location.href = '../personal-banking/crypto'; }, 2500);
     </script>";
-    ?>
-    <meta http-equiv="refresh" content="5; url=../personal-banking/crypto">
-    <?php
  	die();
     }
    }

@@ -141,10 +141,7 @@ require_once('header.php');
                                                 <label class="form-label">Choose your preffered asset</label>
                                             </div>
                                             <div class="form-control-group">
-                                                <select type="number" class="form-control form-control-lg form-control-number" id="coin" name="coin">
-                                                <div class="form-dropdown">
-                                                    <div class="text">USD<span></span></div>
-                                                </div>
+                                                <select class="form-control form-control-lg form-control-number" id="coin" name="coin">
                                                 <option selected value="">Choose Crypto Asset</option>
                                                <?php $query = $conn->query("SELECT * FROM cryptos WHERE status = 1");
                                                  while ($rows = mysqli_fetch_array($query)) {
@@ -161,12 +158,12 @@ require_once('header.php');
                                             </div>
                                             <p></p>
                                             <div class="form-control-group">
-                                                <input type="number" class="form-control form-control-lg form-control-number" id="amount" name="amount" placeholder="150.00">
+                                                <input type="number" step="any" min="10" class="form-control form-control-lg form-control-number" id="amount" name="amount" placeholder="150.00">
                                                 <div class="form-dropdown">
                                                     <div class="text">USD<span></span></div>
                                                 </div>
                                             </div>
-                                            <div id="buy_result"></div>
+                                            <div id="buy_result" class="mt-2"></div>
                                             <div class="form-note-group">
                                                 <span class="buysell-min form-note-alt">Minimum: 10.00 USD</span>
                                             </div>
@@ -190,7 +187,7 @@ require_once('header.php');
                         <em class="nk-modal-icon icon icon-circle icon-circle-xxl ni ni-check bg-success"></em>
                         <h4 class="nk-modal-title">Successful!</h4>
                         <div class="nk-modal-text">
-                            <p class="caption-text">Crypto deposit of <strong><?php echo $_GET['coin'] ?> <?php echo $_GET['amount'] ?></strong>  on  your <strong><?php echo "$shortname $accounttype"; ?></strong> Have been received. You will receive an authomatic notification once your transaction was confirmed on the blockchain Network. This usually take upto 15 minutes.</p>
+                            <p class="caption-text">Crypto deposit of <strong><?php echo htmlspecialchars((string)($_GET['coin'] ?? ''), ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars((string)($_GET['amount'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></strong>  on  your <strong><?php echo "$shortname $accounttype"; ?></strong> Have been received. You will receive an automatic notification once your transaction is confirmed on the blockchain network. This usually takes up to 15 minutes.</p>
                         </div>
                
                         <div class="nk-modal-action-lg">
@@ -218,10 +215,7 @@ require_once('header.php');
                                                 <label class="form-label">Withdraw Crypto asset</label>
                                             </div>
                                             <div class="form-control-group">
-                                                <select type="number" class="form-control form-control-lg form-control-number" id="coin" name="coin">
-                                                <div class="form-dropdown">
-                                                    <div class="text">USD<span></span></div>
-                                                </div>
+                                                <select class="form-control form-control-lg form-control-number" id="coin" name="coin">
                                                 <option selected value="">Choose Crypto Asset to withdraw</option>
                                                <?php $query = $conn->query("SELECT * FROM cryptos WHERE status = 1");
                                                  while ($rows = mysqli_fetch_array($query)) {
@@ -249,12 +243,11 @@ require_once('header.php');
                                             </div>
                                             <p></p>
                                             <div class="form-control-group">
-                                                <input type="number" class="form-control form-control-lg form-control-number" id="amount" name="amount" placeholder="150.00">
+                                                <input type="number" step="any" min="10" class="form-control form-control-lg form-control-number" id="amount" name="amount" placeholder="150.00">
                                                 <div class="form-dropdown">
                                                     <div class="text">USD<span></span></div>
                                                 </div>
                                             </div>
-                                            <div id="buy_result"></div>
                                             <div class="form-note-group">
                                                 <span class="buysell-min form-note-alt">Minimum: 10.00 USD</span>
                                             </div>
@@ -270,6 +263,7 @@ require_once('header.php');
                                                 <textarea class="form-control form-control-lg form-control-number" id="destination" name="destination" placeholder="Crypto Wallet or Bank Account Details"></textarea>
                                             </div>
                                         </div><!-- .buysell-field -->
+                                        <div id="buy_result" class="mb-3"></div>
                                         <div class="buysell-field form-action">
                                             <button type="submit" class="btn btn-lg btn-block btn-primary" id="btn2">Continue</button>
                                         </div>
@@ -281,56 +275,75 @@ require_once('header.php');
                 </div>
                 <!-- content @e -->
      <?php } else{} ?>
- <script src="../js/jquery.min.js"></script>                  
-  <script type="text/javascript">
-    $(document).ready(function (e) {
-    $("#buy_form").on('submit',(function(e) {
-         document.getElementById("btn1").disabled = true;
-        e.preventDefault();
-        $.ajax({
-            url: "../scripts/auth?action=deposit_crypto",
-            type: "POST",
-            data:  new FormData(this),
-            contentType: false,
-            cache: false,
-            processData:false,
-            success: function(data)
-            {
-            document.getElementById("btn1").disabled = false;
-            $("#buy_result").html(data);
-            },
-            error: function() 
-            {
-            }           
-       });
-    }));
-});
-
- //WITHDRAW CRYPTO
-   
-    $(document).ready(function (e) {
-    $("#withdraw_form").on('submit',(function(e) {
-         document.getElementById("btn2").disabled = true;
-        e.preventDefault();
-        $.ajax({
-            url: "../scripts/auth?action=withdraw_crypto",
-            type: "POST",
-            data:  new FormData(this),
-            contentType: false,
-            cache: false,
-            processData:false,
-            success: function(data)
-            {
-            document.getElementById("btn2").disabled = false;
-            $("#buy_result").html(data);
-            },
-            error: function() 
-            {
-            }           
-       });
-    }));
-}); 
-</script>                 
 <?php 
 require_once('footer.php');
 ?>
+<script type="text/javascript">
+jQuery(function($) {
+    $("#buy_form").on("submit", function(e) {
+        e.preventDefault();
+        var btn = document.getElementById("btn1");
+        var origText = btn ? btn.innerHTML : "Continue";
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = "Processing...";
+        }
+        $.ajax({
+            url: "../scripts/auth?action=deposit_crypto",
+            type: "POST",
+            data: new FormData(this),
+            contentType: false,
+            cache: false,
+            processData: false,
+            success: function(data) {
+                $("#buy_result").html(data);
+            },
+            error: function() {
+                $("#buy_result").html("<div class='alert alert-danger mt-2'>Unable to process deposit request. Please check your connection and try again.</div>");
+                if (window.toastr) {
+                    toastr.error("Unable to process deposit request. Please try again.");
+                }
+            },
+            complete: function() {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origText;
+                }
+            }
+        });
+    });
+
+    $("#withdraw_form").on("submit", function(e) {
+        e.preventDefault();
+        var btn = document.getElementById("btn2");
+        var origText = btn ? btn.innerHTML : "Continue";
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = "Processing...";
+        }
+        $.ajax({
+            url: "../scripts/auth?action=withdraw_crypto",
+            type: "POST",
+            data: new FormData(this),
+            contentType: false,
+            cache: false,
+            processData: false,
+            success: function(data) {
+                $("#buy_result").html(data);
+            },
+            error: function() {
+                $("#buy_result").html("<div class='alert alert-danger mt-2'>Unable to process withdrawal request. Please check your connection and try again.</div>");
+                if (window.toastr) {
+                    toastr.error("Unable to process withdrawal request. Please try again.");
+                }
+            },
+            complete: function() {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origText;
+                }
+            }
+        });
+    });
+});
+</script>

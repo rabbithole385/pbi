@@ -5,6 +5,8 @@ use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 use PHPMailer\PHPMailer\SMTP;
 $mail = new PHPMailer();
+$mail->Timeout = 5;
+$mail->SMTPDebug = 0;
 $mail->isSMTP();
 $mail->Host = $smtp_host;
 $mail->SMTPAuth = true;

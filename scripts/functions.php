@@ -236,18 +236,22 @@ if (!empty(get_cfg_env('SITE_EMAIL'))) $siteemail = get_cfg_env('SITE_EMAIL');
 
 //currency Converter
 function currencyConverter($amount){
+    static $cachedRates = null;
     include("userdata.php");
-    $url = 'https://api.exchangerate-api.com/v4/latest/USD';
-    $content = @file_get_contents($url);
-    if($content === FALSE) {
-        return 1 * $amount;
-    } else {
-    $json = file_get_contents($url);
-    $exp = json_decode($json);
-    $convert = $exp->rates->$usercurrency;
-    return $convert * $amount;
-    //return 1 * $amount;
-}
+    $amount = is_numeric($amount) ? (float)$amount : 0.0;
+    if (empty($usercurrency) || $usercurrency === 'USD') {
+        return $amount;
+    }
+    if ($cachedRates === null) {
+        $url = 'https://api.exchangerate-api.com/v4/latest/USD';
+        $ctx = stream_context_create(array('http' => array('timeout' => 3, 'header' => "User-Agent: PBI/1.0\r\n")));
+        $json = @file_get_contents($url, false, $ctx);
+        $cachedRates = ($json !== false) ? json_decode($json, true) : array();
+    }
+    if (!empty($cachedRates['rates'][$usercurrency])) {
+        return (float)$cachedRates['rates'][$usercurrency] * $amount;
+    }
+    return $amount;
 }
 
 
@@ -304,65 +308,90 @@ function greetings(){
 
 
 //CRYPTO CURRENCY CONVERTER
-function cryptoConverter($amount, $symbol){
-    if($amount == 0 ){
-        return 0;
-    }else{
-        if($symbol == "GMC"){
-        echo round(592/$amount, 6);  
-        }
-        else{
-   $req_url = "https://api.coinconvert.net/convert/$symbol/usd?amount=$amount";
-   $content = @file_get_contents($req_url);
-    if($content === FALSE) {
-        return 0.0000;
-    } else {
-    $response_json = file_get_contents($req_url);
-    if(false !== $response_json) {
-    try {
-        $response = json_decode($response_json, true);
-        if($response) {
-            echo $response["USD"];
-     }
-           
-    } catch(Exception $e) {
-        // Handle JSON parse error...
+function getCryptoUsdPrice($symbol) {
+    static $priceCache = array();
+    $code = strtoupper(trim((string)$symbol));
+    if ($code === '') {
+        return 0.0;
     }
-  }                            
+    if ($code === 'GMC') {
+        return 592.0;
+    }
+    if ($code === 'USDT' || $code === 'USDC') {
+        return 1.0;
+    }
+    if (isset($priceCache[$code])) {
+        return $priceCache[$code];
+    }
+
+    if (isset($_SESSION['crypto_prices'][$code]) && isset($_SESSION['crypto_prices_ts']) && (time() - (int)$_SESSION['crypto_prices_ts']) < 60) {
+        $priceCache[$code] = (float)$_SESSION['crypto_prices'][$code];
+        return $priceCache[$code];
+    }
+
+    $idMap = array(
+        'BTC'  => 'bitcoin',
+        'ETH'  => 'ethereum',
+        'USDT' => 'tether',
+        'BNB'  => 'binancecoin',
+        'XRP'  => 'ripple',
+        'LTC'  => 'litecoin',
+        'BCH'  => 'bitcoin-cash',
+        'XLM'  => 'stellar',
+        'TRX'  => 'tron',
+    );
+    $fallbackRates = array(
+        'BTC'  => 65000.0,
+        'ETH'  => 2500.0,
+        'USDT' => 1.0,
+        'BNB'  => 550.0,
+        'XRP'  => 0.55,
+        'LTC'  => 70.0,
+        'BCH'  => 350.0,
+        'XLM'  => 0.12,
+        'TRX'  => 0.15,
+    );
+
+    if (isset($idMap[$code])) {
+        $ids = implode(',', array_values($idMap));
+        $url = 'https://api.coingecko.com/api/v3/simple/price?ids=' . urlencode($ids) . '&vs_currencies=usd';
+        $ctx = stream_context_create(array('http' => array('timeout' => 3, 'header' => "User-Agent: Mozilla/5.0\r\n")));
+        $json = @file_get_contents($url, false, $ctx);
+        if ($json !== false) {
+            $data = json_decode($json, true);
+            if (is_array($data)) {
+                foreach ($idMap as $sym => $cgId) {
+                    if (isset($data[$cgId]['usd']) && (float)$data[$cgId]['usd'] > 0) {
+                        $priceCache[$sym] = (float)$data[$cgId]['usd'];
+                    }
+                }
+                if (!empty($priceCache)) {
+                    $_SESSION['crypto_prices'] = $priceCache;
+                    $_SESSION['crypto_prices_ts'] = time();
+                }
+            }
+        }
+    }
+
+    if (isset($priceCache[$code]) && $priceCache[$code] > 0) {
+        return $priceCache[$code];
+    }
+    $fallback = isset($fallbackRates[$code]) ? $fallbackRates[$code] : 1.0;
+    $priceCache[$code] = $fallback;
+    return $fallback;
 }
-}
-}
+
+function cryptoConverter($amount, $symbol){
+    echo cryptoConverterB($amount, $symbol);
 }
 
 function cryptoConverterB($amount, $symbol){
-    if($amount == 0 ){
+    $amount = is_numeric($amount) ? (float)$amount : 0.0;
+    if ($amount <= 0) {
         return 0;
-    }else{
-                if($symbol == "GMC"){
-        return round($amount * 592, 6);     
-        }
-        else{
-   $req_url = "https://api.coinconvert.net/convert/$symbol/usd?amount=$amount";
-    $content = @file_get_contents($req_url);
-    if($content === FALSE) {
-        return 0.0000;
-    } else {
-    $response_json = file_get_contents($req_url);
-    if(false !== $response_json) {
-    try {
-        $response = json_decode($response_json, true);
-        if($response) {
-            return $response["USD"];
-     }
-           
-    } catch(Exception $e) {
-        // Handle JSON parse error...
     }
-}  
-                           
-}
-}
-}
+    $usdPerCoin = getCryptoUsdPrice($symbol);
+    return round($amount * $usdPerCoin, 6);
 }
 
 function checkInstallUrl($site_url){
@@ -373,64 +402,19 @@ if (filter_var($site_url, FILTER_VALIDATE_URL)) {
 }
 
 function cryptoConverter2($amount, $symbol){
-    if($amount == 0 ){
-        return 0;
-    }else{
-        if($symbol == "GMC"){
-        echo round($amount/592, 6);    
-        }
-        else{
-    $req_url = "https://api.coinconvert.net/convert/usd/$symbol?amount=$amount";
-     $content = @file_get_contents($req_url);
-    if($content === FALSE) {
-        return 0.0000;
-    } else {
-    $response_json = file_get_contents($req_url);
-    if(false !== $response_json) {
-    try {
-        $response = json_decode($response_json, true);
-        if($response) {
-            echo $response[$symbol];
-     }
-           
-    } catch(Exception $e) {
-        // Handle JSON parse error...
-    }
-}  
-                            
-}
-}
-}
+    echo cryptoConverter2B($amount, $symbol);
 }
 
 function cryptoConverter2B($amount, $symbol){
-    if($amount == 0 ){
+    $amount = is_numeric($amount) ? (float)$amount : 0.0;
+    if ($amount <= 0) {
         return 0;
-    }else{
-                if($symbol == "GMC"){
-        return round($amount/592, 6);       
-        }
-        else{
-    $req_url = "https://api.coinconvert.net/convert/usd/$symbol?amount=$amount";
-     $content = @file_get_contents($req_url);
-    if($content === FALSE) {
-        return 0.0000;
-    } else {
-    $response_json = file_get_contents($req_url);
-    if(false !== $response_json) {
-    try {
-        $response = json_decode($response_json, true);
-        if($response) {
-            return $response[$symbol];
-     }
-           
-    } catch(Exception $e) {
-        // Handle JSON parse error...
     }
-   }  
-  }                          
-}
-}
+    $usdPerCoin = getCryptoUsdPrice($symbol);
+    if ($usdPerCoin <= 0) {
+        return 0;
+    }
+    return round($amount / $usdPerCoin, 6);
 }
 
 function loggedToken() {
